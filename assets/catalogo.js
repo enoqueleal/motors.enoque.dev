@@ -14,6 +14,12 @@
   var contador = document.querySelector('[data-contador]');
   var vazio = document.querySelector('.vazio');
   var limpar = document.querySelectorAll('[data-limpar]');
+  var botaoFiltros = document.querySelector('[data-abrir-filtros]');
+  var qtdFiltros = document.querySelector('[data-qtd-filtros]');
+  var ver = form.querySelector('[data-ver]');
+  var fundo = document.querySelector('.filtros-fundo');
+  // Mesmo ponto de corte do motors.css: até 720 px, os filtros ficam num painel
+  var celular = window.matchMedia('(max-width: 720px)');
   var opcoesModelo = Array.prototype.slice.call(el.modelo.options).filter(function (o) { return o.value; });
 
   // Modelos: só os da marca escolhida
@@ -47,9 +53,12 @@
       if (ok) n++;
     });
     contador.textContent = n === 1 ? '1 carro' : n + ' carros';
+    ver.textContent = n === 1 ? 'Ver 1 carro' : 'Ver ' + n + ' carros';
     vazio.hidden = n !== 0;
-    var algum = campos.some(function (c) { return v[c]; });
-    limpar.forEach(function (b) { if (!b.closest('.vazio')) b.hidden = !algum; });
+    var ativos = campos.filter(function (c) { return v[c]; }).length;
+    qtdFiltros.textContent = ativos ? ' (' + ativos + ')' : '';
+    botaoFiltros.classList.toggle('ativos', ativos > 0);
+    limpar.forEach(function (b) { if (!b.closest('.vazio')) b.hidden = !ativos; });
     return v;
   }
 
@@ -90,11 +99,45 @@
 
   form.addEventListener('input', mudou);
   form.addEventListener('change', mudou);
-  form.addEventListener('submit', function (e) { e.preventDefault(); mudou(); });
+  form.addEventListener('submit', function (e) { e.preventDefault(); mudou(); fecharPainel(true); });
+
+  // ---------- painel de filtros no celular ----------
+  var fora = ['header.top', 'footer', '.home-hero', '.resultado', '.cartoes', '.vazio'].map(function (s) { return document.querySelector(s); })
+    .filter(Boolean);
+  function painelAberto() { return form.classList.contains('aberto'); }
+  function abrirPainel() {
+    form.classList.add('aberto'); fundo.hidden = false;
+    form.setAttribute('role', 'dialog'); form.setAttribute('aria-modal', 'true');
+    form.removeAttribute('aria-label'); form.setAttribute('aria-labelledby', 't-filtros');
+    botaoFiltros.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('filtros-abertos');
+    fora.forEach(function (el) { el.inert = true; });
+    form.querySelector('.filtros-fechar').focus(); // não foca a busca: abriria o teclado do celular
+  }
+  function fecharPainel(devolverFoco) {
+    if (!painelAberto()) return;
+    form.classList.remove('aberto'); fundo.hidden = true;
+    form.setAttribute('role', 'search'); form.removeAttribute('aria-modal');
+    form.removeAttribute('aria-labelledby'); form.setAttribute('aria-label', 'Filtrar carros');
+    botaoFiltros.setAttribute('aria-expanded', 'false');
+    document.body.classList.remove('filtros-abertos');
+    fora.forEach(function (el) { el.inert = false; });
+    if (devolverFoco) botaoFiltros.focus();
+  }
+  botaoFiltros.addEventListener('click', abrirPainel);
+  document.querySelectorAll('[data-fechar-filtros]').forEach(function (el) {
+    el.addEventListener('click', function () { fecharPainel(true); });
+  });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && painelAberto()) fecharPainel(true); });
+  // Girou o aparelho ou aumentou a janela: os filtros voltam para a página
+  var aoMudarTela = function () { if (!celular.matches) fecharPainel(false); };
+  if (celular.addEventListener) celular.addEventListener('change', aoMudarTela); else celular.addListener(aoMudarTela);
   limpar.forEach(function (b) {
     b.addEventListener('click', function () {
       form.reset(); atualizarModelos(); aplicar(); gravarUrl({}); ultimoEvento = '';
-      el.q.focus();
+      // No painel, o "Limpar" some quando não há filtros: o foco vai para o fechar, sem abrir o teclado
+      if (painelAberto()) form.querySelector('.filtros-fechar').focus();
+      else if (!celular.matches) el.q.focus();
     });
   });
 

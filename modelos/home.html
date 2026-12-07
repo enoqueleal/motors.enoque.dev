@@ -46,7 +46,12 @@
       <p class="lead">Anúncios particulares, direto com o dono: fotos reais, vídeo, ficha técnica e contato pelo WhatsApp.</p>
     </div>
 
-    <form class="filtros" role="search" aria-label="Filtrar carros" hidden>
+    <!-- No celular (até 720 px), o formulário vira um painel aberto pelo botão "Filtros" (ver motors.css e catalogo.js) -->
+    <form class="filtros" id="filtros" role="search" aria-label="Filtrar carros" hidden>
+      <div class="filtros-topo">
+        <h2 id="t-filtros">Filtrar carros</h2>
+        <button class="filtros-fechar" type="button" data-fechar-filtros aria-label="Fechar filtros">×</button>
+      </div>
       <div class="campo campo-busca">
         <label for="f-q">Buscar</label>
         <input type="search" id="f-q" name="q" placeholder="Marca, modelo ou versão" autocomplete="off">
@@ -75,11 +80,19 @@
         <label for="f-cambio">Câmbio</label>
         <select id="f-cambio" name="cambio"><option value="">Todos</option><option value="manual">Manual</option><option value="automatico">Automático</option></select>
       </div>
+      <div class="filtros-rodape">
+        <button class="btn btn-ghost" type="button" data-limpar>Limpar filtros</button>
+        <button class="btn btn-primario" type="button" data-fechar-filtros data-ver>{{ver_carros}}</button>
+      </div>
     </form>
+    <div class="filtros-fundo" data-fechar-filtros hidden></div>
 
     <div class="resultado" hidden>
       <p aria-live="polite" data-contador>{{contagem}}</p>
-      <button class="btn btn-ghost btn-limpar" type="button" data-limpar hidden>Limpar filtros</button>
+      <div class="resultado-acoes">
+        <button class="btn btn-ghost btn-limpar" type="button" data-limpar hidden>Limpar filtros</button>
+        <button class="btn btn-ghost btn-filtros" type="button" data-abrir-filtros aria-expanded="false" aria-controls="filtros"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg><span>Filtros<span data-qtd-filtros></span></span></button>
+      </div>
     </div>
 
     <ul class="cartoes">

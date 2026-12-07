@@ -275,6 +275,7 @@ def home(carros, cfg, comum):
         "opcoes_ano": "".join(f'<option value="{a}">{a}</option>' for a in anos),
         "opcoes_km": "".join(f'<option value="{k}">{milhar(k)} km</option>' for k in KM_FAIXAS),
         "contagem": "1 carro" if n == 1 else f"{n} carros",
+        "ver_carros": "Ver 1 carro" if n == 1 else f"Ver {n} carros",
         "cartoes": "\n".join(cartao(c, cfg, i == 0) for i, c in enumerate(carros)),
     })
 

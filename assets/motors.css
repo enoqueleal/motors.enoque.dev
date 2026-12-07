@@ -207,3 +207,30 @@ body.vendido .price, body.vendido .price-note { display: none; }
 .vazio { text-align: center; padding: 40px 16px 56px; color: var(--muted); }
 .vazio[hidden] { display: none; }
 .vazio p { margin: 0 0 16px; font-size: 18px; color: var(--text); }
+
+/* Filtros recolhidos no celular. O mesmo valor (720 px) está no matchMedia do catalogo.js. */
+.resultado-acoes { display: flex; gap: 8px; align-items: center; }
+.btn-filtros, .filtros-topo, .filtros-rodape, .filtros-fundo { display: none; }
+.btn-primario { background: var(--accent); color: #fff; border-color: var(--accent); }
+@media (max-width: 720px) {
+  .btn-filtros { display: inline-flex; padding: 8px 16px; font-size: 14px; gap: 8px; }
+  .btn-filtros svg { width: 18px; height: 18px; }
+  .btn-filtros[aria-expanded="true"], .btn-filtros.ativos { border-color: var(--accent); }
+  .filtros:not(.aberto) { display: none; }
+  .filtros.aberto {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; margin: 0;
+    max-height: 88vh; overflow-y: auto; overscroll-behavior: contain;
+    grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 16px;
+    border-radius: 18px 18px 0 0; border-bottom: 0; box-shadow: 0 -12px 40px rgba(0,0,0,.6);
+  }
+  .filtros.aberto .filtros-topo, .filtros.aberto .filtros-rodape { display: flex; grid-column: 1 / -1; position: sticky; background: var(--bg-2); z-index: 1; }
+  .filtros-topo { top: 0; align-items: center; justify-content: space-between; padding: 16px 0 8px; }
+  .filtros-topo h2 { font-size: 20px; margin: 0; }
+  .filtros-fechar { width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.1); color: var(--text); font-size: 24px; cursor: pointer; }
+  .filtros-rodape { bottom: 0; gap: 10px; padding: 12px 0 calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
+  .filtros-rodape .btn { flex: 1; padding: 12px 16px; }
+  .filtros-rodape [data-limpar][hidden] { display: none; }
+  .filtros-fundo:not([hidden]) { display: block; position: fixed; inset: 0; z-index: 29; background: rgba(0,0,0,.6); }
+  body.filtros-abertos { overflow: hidden; }
+  .home-hero { padding-bottom: 0; }
+}
