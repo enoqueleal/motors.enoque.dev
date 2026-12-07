@@ -1,7 +1,8 @@
 AWSTemplateFormatVersion: "2010-09-09"
 Description: >
-  motors.enoque.dev - anuncio do Audi A3 1.8T. Bucket S3 privado, lido pelo CloudFront via
-  Origin Access Control (OAC), com dominio proprio opcional, e a role que o GitHub Actions assume via OIDC.
+  motors.enoque.dev - portal de carros a venda. Bucket S3 privado, lido pelo CloudFront via
+  Origin Access Control (OAC), com dominio proprio opcional, uma CloudFront Function para o indice das
+  subpastas (/carros/<slug>/) e a role que o GitHub Actions assume via OIDC.
   Stack existente (landing-audi-a3-1-8t-a-venda-f96239): atualizada pelo workflow, nunca recriada.
   NAO mude os nomes logicos (Bucket, Distribuicao...) nem o NomeDoBucket: isso recria o recurso.
   A role do GitHub nao tem permissao de IAM: mudancas nela so podem ser aplicadas localmente, por um administrador.
@@ -121,6 +122,48 @@ Resources:
         SigningBehavior: always
         SigningProtocol: sigv4
 
+  # Sem o site estatico do S3, so a raiz tem indice (DefaultRootObject). Esta funcao, no viewer-request:
+  #   /carros/<slug>/  -> /carros/<slug>/index.html
+  #   /carros/<slug>   -> 301 para /carros/<slug>/ (mantendo a query string)
+  # Outros caminhos passam sem mudanca (arquivos, e inexistentes seguem para o 404 da pagina de erro).
+  IndiceDasPastas:
+    Type: AWS::CloudFront::Function
+    Properties:
+      Name: !Sub "${NomeDoBucket}-indice"
+      AutoPublish: true
+      FunctionConfig:
+        Comment: Indice das subpastas do motors.enoque.dev
+        Runtime: cloudfront-js-2.0
+      FunctionCode: |
+        function handler(event) {
+          var req = event.request;
+          var uri = req.uri;
+          if (uri.length > 1 && uri.charAt(uri.length - 1) === '/') {
+            req.uri = uri + 'index.html';
+            return req;
+          }
+          if (/^\/carros\/[a-z0-9-]+$/.test(uri)) {
+            var qs = [];
+            var q = req.querystring;
+            for (var k in q) {
+              if (q[k].multiValue) {
+                for (var i = 0; i < q[k].multiValue.length; i++) qs.push(k + '=' + q[k].multiValue[i].value);
+              } else {
+                qs.push(k + '=' + q[k].value);
+              }
+            }
+            return {
+              statusCode: 301,
+              statusDescription: 'Moved Permanently',
+              headers: {
+                location: { value: uri + '/' + (qs.length ? '?' + qs.join('&') : '') },
+                'cache-control': { value: 'public, max-age=3600' }
+              }
+            };
+          }
+          return req;
+        }
+
   Distribuicao:
     Type: AWS::CloudFront::Distribution
     Metadata:
@@ -156,6 +199,9 @@ Resources:
           Compress: true
           # Managed-CachingOptimized: respeita o Cache-Control enviado pelo publish.sh
           CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+          FunctionAssociations:
+            - EventType: viewer-request
+              FunctionARN: !GetAtt IndiceDasPastas.FunctionMetadata.FunctionARN
         # Sem s3:ListBucket, o S3 responde 403 para arquivo inexistente: os dois viram 404 com a pagina de erro
         CustomErrorResponses:
           - ErrorCode: 403
@@ -223,6 +269,18 @@ Resources:
                 Effect: Allow
                 Action: cloudfront:*
                 Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribuicao}"
+              # So a funcao do indice desta stack (o ARN e montado pelo nome, conhecido antes da criacao)
+              - Sid: FuncaoDoIndice
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateFunction
+                  - cloudfront:DescribeFunction
+                  - cloudfront:GetFunction
+                  - cloudfront:UpdateFunction
+                  - cloudfront:PublishFunction
+                  - cloudfront:TestFunction
+                  - cloudfront:DeleteFunction
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:function/${NomeDoBucket}-indice"
               # O ID da OAC e gerado na criacao: nao da para limitar por nome
               - Sid: OriginAccessControl
                 Effect: Allow
@@ -255,5 +313,5 @@ Outputs:
     # atualizacao, e a role do GitHub (que atualiza a stack no CI) nao tem nenhuma permissao de IAM.
     Value: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${GitHubDeployRole}"
   SiteUrl:
-    Description: Endereco publico do anuncio
+    Description: Endereco publico do portal
     Value: !If [TemDominio, !Sub "https://${DomainName}", !Sub "https://${Distribuicao.DomainName}"]
