@@ -1,0 +1,149 @@
+# CI/CD do anúncio em motors.enoque.dev.
+#   Pull request e push → "Checagens" (sem acesso à AWS).
+#   Push na main (ou execução manual na main) → "Deploy": OIDC (sem chaves da AWS no GitHub), atualização da stack
+#   existente por change set (recusa substituições), publicação no S3, invalidação do cache e teste de fumaça.
+#
+# Configuração (Settings → Secrets and variables → Actions → Variables). Nada aqui é secret.
+#   AWS_ROLE_ARN          saída GitHubDeployRoleArn da stack do anúncio (role criada na aplicação local, ver README)
+#   APP_DOMAIN            motors.enoque.dev
+#   APP_CERTIFICATE_ARN   certificado ACM curinga *.enoque.dev (us-east-1)
+#   PUBLIC_READ           sim (etapa A da troca para OAC) ou nao (etapa B, bucket privado). Sem padrão.
+#   WHATSAPP, CIDADE      valores do anúncio (o preço não aparece na página: "consulte o valor")
+#   GA_ID                 (opcional) GA4 do anúncio; vazio = página sem GA
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: sa-east-1
+  STACK: landing-audi-a3-1-8t-a-venda-f96239
+
+jobs:
+  check:
+    name: Checagens
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Sintaxe dos scripts
+        run: for f in build.sh publish.sh infra/atualizar-stack.sh; do bash -n "$f"; done
+
+      - name: Build com valores fictícios
+        env:
+          CONFIG: /dev/null
+          APP_DOMAIN: motors.enoque.dev
+          WHATSAPP: "5500000000000"
+          CIDADE: Cidade, UF
+          GA_ID: G-TESTE00000
+        run: ./build.sh
+
+      - name: Arquivos referenciados existem
+        run: |
+          falta=0
+          for f in $(grep -oE '(img|video)/[A-Za-z0-9._-]+' dist/index.html | sort -u); do
+            [ -f "dist/$f" ] || { echo "::error::$f referenciado no index.html, mas não existe"; falta=1; }
+          done
+          grep -q '<link rel="canonical" href="https://motors.enoque.dev/">' dist/index.html || { echo "::error::canonical inesperado"; falta=1; }
+          exit $falta
+
+      - name: Templates CloudFormation (cfn-lint)
+        run: |
+          pip install --quiet cfn-lint
+          cfn-lint infra/site-estatico.yaml
+
+  deploy:
+    name: Deploy
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45 # a atualização da distribuição do CloudFront pode levar vários minutos
+    concurrency:
+      group: deploy-main
+      cancel-in-progress: false # nunca interromper uma atualização do CloudFormation no meio
+    permissions:
+      contents: read
+      id-token: write # OIDC: sem chaves de acesso guardadas no GitHub
+    env:
+      AWS_ROLE_ARN: ${{ vars.AWS_ROLE_ARN }}
+      APP_DOMAIN: ${{ vars.APP_DOMAIN }}
+      APP_CERTIFICATE_ARN: ${{ vars.APP_CERTIFICATE_ARN }}
+      PUBLIC_READ: ${{ vars.PUBLIC_READ }}
+      WHATSAPP: ${{ vars.WHATSAPP }}
+      CIDADE: ${{ vars.CIDADE }}
+      GA_ID: ${{ vars.GA_ID }}
+    steps:
+      - name: Conferir configuração
+        run: |
+          falta=0
+          for v in AWS_ROLE_ARN APP_DOMAIN APP_CERTIFICATE_ARN PUBLIC_READ WHATSAPP CIDADE; do
+            [ -n "${!v}" ] || { echo "::error::Falta configurar $v (veja o topo de .github/workflows/deploy.yml)"; falta=1; }
+          done
+          case "$PUBLIC_READ" in sim|nao|"") ;; *) echo "::error::PUBLIC_READ precisa ser sim ou nao"; falta=1 ;; esac
+          exit $falta
+
+      - uses: actions/checkout@v7
+
+      # Mostra o "sub" do token OIDC (não é segredo). Se a AWS recusar a role, compare com o trust da GitHubDeployRole em infra/site-estatico.yaml.
+      - name: Identidade OIDC
+        run: |
+          tok=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          p=$(cut -d. -f2 <<<"$tok" | tr '_-' '/+'); while [ $(( ${#p} % 4 )) -ne 0 ]; do p="$p="; done
+          echo "sub: $(base64 -d <<<"$p" | jq -r .sub)" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          role-session-name: motors-${{ github.run_id }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Infraestrutura (change set, sem substituições)
+        env:
+          LEITURA_PUBLICA: ${{ vars.PUBLIC_READ }}
+          REGION: ${{ env.AWS_REGION }}
+        run: ./infra/atualizar-stack.sh
+
+      - name: Build
+        env:
+          CONFIG: /dev/null
+        run: ./build.sh
+
+      - name: Publicação
+        env:
+          REGION: ${{ env.AWS_REGION }}
+        run: ./publish.sh
+
+      - name: Teste de fumaça
+        run: |
+          out() { aws cloudformation describe-stacks --stack-name "$STACK" --region "$AWS_REGION" \
+            --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+          # Testa pelo domínio do CloudFront: o domínio próprio só responde depois do CNAME no Cloudflare
+          SITE="https://$(out CloudFrontDomain)"; PUBLIC="https://$APP_DOMAIN"
+          UA="Mozilla/5.0 (smoke-test do deploy; Macintosh)"
+          falha=0
+          check() { got="$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$2")"; echo "$2 → $got (esperado $1)"; [ "$got" = "$1" ] || falha=1; }
+          check 200 "$SITE/"
+          check 404 "$SITE/nao-existe-$GITHUB_RUN_ID"
+          check 200 "$SITE/img/audi-a3-1-8t-preto-frente-800.webp"
+          check 200 "$SITE/video/audi-a3-1-8t-video-v2.mp4"
+          check 200 "$SITE/robots.txt"
+          check 200 "$SITE/sitemap.xml"
+          html="$(curl -s -A "$UA" "$SITE/")"
+          grep -q "<link rel=\"canonical\" href=\"$PUBLIC/\">" <<<"$html" || { echo "::error::canonical não aponta para $PUBLIC/"; falha=1; }
+          ct="$(curl -sI -A "$UA" "$SITE/" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-type"{print $2}')"
+          [ "$ct" = "text/html; charset=utf-8" ] || { echo "::error::Content-Type do HTML: $ct"; falha=1; }
+          grep -q "Página não encontrada" <<<"$(curl -s -A "$UA" "$SITE/nao-existe-$GITHUB_RUN_ID")" || { echo "::error::404 sem a página de erro"; falha=1; }
+          [ $falha = 0 ] || exit 1
+          echo "### ✅ Publicado (PUBLIC_READ=$PUBLIC_READ) em $SITE" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$PUBLIC/")" = 200 ]; then
+            echo "Domínio próprio respondendo: $PUBLIC" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::$PUBLIC ainda não responde: crie o CNAME ${APP_DOMAIN} -> ${SITE#https://} (Cloudflare: DNS only)"
+          fi

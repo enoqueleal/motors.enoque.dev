@@ -1,0 +1,253 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: >
+  motors.enoque.dev - anuncio do Audi A3 1.8T. Bucket S3 privado, lido pelo CloudFront via
+  Origin Access Control (OAC), com dominio proprio opcional, e a role que o GitHub Actions assume via OIDC.
+  Stack existente (landing-audi-a3-1-8t-a-venda-f96239): atualizada pelo workflow, nunca recriada.
+  NAO mude os nomes logicos (Bucket, Distribuicao...) nem o NomeDoBucket: isso recria o recurso.
+  A role do GitHub nao tem permissao de IAM: mudancas nela so podem ser aplicadas localmente, por um administrador.
+
+Parameters:
+  NomeDoBucket:
+    Type: String
+    Description: Nome unico global do bucket (minusculas, numeros e hifens). Nunca mude depois de criado.
+    AllowedPattern: "^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"
+  DomainName:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^[a-z0-9.-]+$"
+    Description: (Opcional) dominio proprio, ex. motors.enoque.dev (CNAME para o CloudFrontDomain no DNS). Exige CertificateArn.
+  CertificateArn:
+    Type: String
+    Default: ""
+    AllowedPattern: "^$|^arn:aws:acm:us-east-1:[0-9]{12}:certificate/[a-f0-9-]+$"
+    Description: (Opcional) certificado ACM em us-east-1 que cobre o DomainName (ex. o curinga *.enoque.dev).
+  LeituraPublica:
+    Type: String
+    AllowedValues: [sim, nao]
+    Description: >
+      Troca para OAC em duas etapas. "sim" = etapa A (CloudFront ja le via OAC, mas o bucket ainda aceita
+      leitura publica e o site estatico do S3). "nao" = etapa B (bucket totalmente privado). Sem valor padrao.
+  GitHubOwner:
+    Type: String
+    Default: enoqueleal
+  GitHubOwnerId:
+    Type: String
+    Default: "5668415"
+    AllowedPattern: "^[0-9]+$"
+    Description: ID numerico da conta dona (gh api users/DONO --jq .id)
+  GitHubRepository:
+    Type: String
+    Default: motors.enoque.dev
+  GitHubRepositoryId:
+    Type: String
+    Default: "1487189301"
+    AllowedPattern: "^[0-9]+$"
+    Description: ID numerico do repositorio (gh api repos/DONO/NOME --jq .id)
+  Branch:
+    Type: String
+    Default: main
+    Description: Unica branch que pode fazer deploy
+
+Rules:
+  DominioExigeCertificado:
+    RuleCondition: !Not [!Equals [!Ref DomainName, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref CertificateArn, ""]]
+        AssertDescription: DomainName exige CertificateArn
+  CertificadoExigeDominio:
+    RuleCondition: !Not [!Equals [!Ref CertificateArn, ""]]
+    Assertions:
+      - Assert: !Not [!Equals [!Ref DomainName, ""]]
+        AssertDescription: CertificateArn exige DomainName
+
+Conditions:
+  TemDominio: !Not [!Equals [!Ref DomainName, ""]]
+  Publico: !Equals [!Ref LeituraPublica, sim]
+
+Resources:
+  Bucket:
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain          # se apagar a stack, o bucket e as fotos ficam
+    UpdateReplacePolicy: Retain
+    Properties:
+      BucketName: !Ref NomeDoBucket
+      # Etapa A ainda mantem o site estatico (rollback facil); a etapa B o desliga
+      WebsiteConfiguration: !If
+        - Publico
+        - IndexDocument: index.html
+          ErrorDocument: error.html
+        - !Ref AWS::NoValue
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        IgnorePublicAcls: true
+        BlockPublicPolicy: !If [Publico, false, true]
+        RestrictPublicBuckets: !If [Publico, false, true]
+      OwnershipControls:
+        Rules:
+          - ObjectOwnership: BucketOwnerEnforced
+
+  PoliticaLeituraPublica:            # nome logico mantido: so a politica muda
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Sid: LeituraPeloCloudFront
+            Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "arn:${AWS::Partition}:s3:::${Bucket}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribuicao}"
+          - !If
+            - Publico
+            - Sid: LeituraPublicaDoSite
+              Effect: Allow
+              Principal: "*"
+              Action: s3:GetObject
+              Resource: !Sub "arn:${AWS::Partition}:s3:::${Bucket}/*"
+            - !Ref AWS::NoValue
+
+  AcessoDaOrigem:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "${NomeDoBucket}-oac"
+        Description: CloudFront le o bucket do anuncio (motors.enoque.dev)
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  Distribuicao:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        Comment: !Sub "Landing page - ${NomeDoBucket}"
+        HttpVersion: http2and3
+        IPV6Enabled: true
+        PriceClass: PriceClass_All     # inclui servidores na America do Sul
+        DefaultRootObject: index.html
+        Aliases: !If [TemDominio, [!Ref DomainName], !Ref AWS::NoValue]
+        ViewerCertificate: !If
+          - TemDominio
+          - AcmCertificateArn: !Ref CertificateArn
+            SslSupportMethod: sni-only
+            MinimumProtocolVersion: TLSv1.2_2021
+          - CloudFrontDefaultCertificate: true   # so o endereco xxxx.cloudfront.net
+        Origins:
+          - Id: s3-bucket
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            S3OriginConfig:
+              OriginAccessIdentity: ""   # vazio: o acesso e pelo OAC
+            OriginAccessControlId: !GetAtt AcessoDaOrigem.Id
+        DefaultCacheBehavior:
+          TargetOriginId: s3-bucket
+          ViewerProtocolPolicy: redirect-to-https
+          AllowedMethods: [GET, HEAD]
+          CachedMethods: [GET, HEAD]
+          Compress: true
+          # Managed-CachingOptimized: respeita o Cache-Control enviado pelo publish.sh
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6
+        # Sem s3:ListBucket, o S3 responde 403 para arquivo inexistente: os dois viram 404 com a pagina de erro
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 404
+            ResponsePagePath: /error.html
+            ErrorCachingMinTTL: 60
+          - ErrorCode: 404
+            ResponseCode: 404
+            ResponsePagePath: /error.html
+            ErrorCachingMinTTL: 60
+
+  # ---------- Role assumida pelo GitHub Actions (OIDC) ----------
+  # Sem nenhuma permissao de IAM: o GitHub nao consegue alterar esta role nem criar outra. Um change set que
+  # mexa nela falha no CI e precisa ser aplicado localmente por um administrador (infra/atualizar-stack.sh).
+  GitHubDeployRole:
+    Type: AWS::IAM::Role
+    Properties:
+      Description: !Sub "Deploy de ${GitHubOwner}/${GitHubRepository} (branch ${Branch}) via GitHub Actions"
+      MaxSessionDuration: 3600
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              # Provedor OIDC do GitHub que ja existe na conta (um por conta; nao e criado por esta stack)
+              Federated: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:oidc-provider/token.actions.githubusercontent.com"
+            Action: sts:AssumeRoleWithWebIdentity
+            Condition:
+              # Igualdade exata, sem curingas: so a branch main deste repositorio, nas duas formas do "sub"
+              # (nome do repositorio, ou a forma com IDs imutaveis dono@ID/repo@ID).
+              StringEquals:
+                token.actions.githubusercontent.com:aud: sts.amazonaws.com
+                token.actions.githubusercontent.com:sub:
+                  - !Sub "repo:${GitHubOwner}/${GitHubRepository}:ref:refs/heads/${Branch}"
+                  - !Sub "repo:${GitHubOwner}@${GitHubOwnerId}/${GitHubRepository}@${GitHubRepositoryId}:ref:refs/heads/${Branch}"
+      Policies:
+        - PolicyName: deploy
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Sid: EstaStack
+                Effect: Allow
+                Action:
+                  - cloudformation:CreateChangeSet
+                  - cloudformation:DescribeChangeSet
+                  - cloudformation:ExecuteChangeSet
+                  - cloudformation:DeleteChangeSet
+                  - cloudformation:DescribeStacks
+                  - cloudformation:DescribeStackEvents
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:stack/${AWS::StackName}/*"
+                  - !Sub "arn:${AWS::Partition}:cloudformation:${AWS::Region}:${AWS::AccountId}:changeSet/motors-*/*"
+              - Sid: ValidarTemplate
+                Effect: Allow
+                Action: [cloudformation:ValidateTemplate, cloudformation:GetTemplateSummary]
+                Resource: "*"
+              # Configuracao do bucket (pelo CloudFormation) e publicacao dos arquivos (publish.sh)
+              - Sid: BucketDoAnuncio
+                Effect: Allow
+                Action: s3:*
+                Resource:
+                  - !Sub "arn:${AWS::Partition}:s3:::${Bucket}"
+                  - !Sub "arn:${AWS::Partition}:s3:::${Bucket}/*"
+              - Sid: DistribuicaoDoAnuncio
+                Effect: Allow
+                Action: cloudfront:*
+                Resource: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribuicao}"
+              # O ID da OAC e gerado na criacao: nao da para limitar por nome
+              - Sid: OriginAccessControl
+                Effect: Allow
+                Action:
+                  - cloudfront:CreateOriginAccessControl
+                  - cloudfront:GetOriginAccessControl
+                  - cloudfront:GetOriginAccessControlConfig
+                  - cloudfront:UpdateOriginAccessControl
+                  - cloudfront:DeleteOriginAccessControl
+                  - cloudfront:ListOriginAccessControls
+                Resource: "*"
+              - Sid: CertificadoDoDominio
+                Effect: Allow
+                Action: [acm:DescribeCertificate, acm:ListCertificates]
+                Resource: "*"
+
+Outputs:
+  NomeDoBucket:
+    Description: Bucket do anuncio (usado pelo publish.sh)
+    Value: !Ref Bucket
+  CloudFrontId:
+    Description: ID da distribuicao (usado pelo publish.sh)
+    Value: !Ref Distribuicao
+  CloudFrontDomain:
+    Description: Dominio do CloudFront (destino do CNAME; o teste de fumaca usa este endereco)
+    Value: !GetAtt Distribuicao.DomainName
+  GitHubDeployRoleArn:
+    Description: Variable AWS_ROLE_ARN do GitHub
+    Value: !GetAtt GitHubDeployRole.Arn
+  SiteUrl:
+    Description: Endereco publico do anuncio
+    Value: !If [TemDominio, !Sub "https://${DomainName}", !Sub "https://${Distribuicao.DomainName}"]
