@@ -1,4 +1,4 @@
-# CI/CD do anúncio em motors.enoque.dev.
+# CI/CD do portal motors.enoque.dev (home + uma página por carro em carros/<slug>/).
 #   Pull request e push → "Checagens" (sem acesso à AWS).
 #   Push na main (ou execução manual na main) → "Deploy": OIDC (sem chaves da AWS no GitHub), atualização da stack
 #   existente por change set (recusa substituições), publicação no S3, invalidação do cache e teste de fumaça.
@@ -9,9 +9,9 @@
 #   APP_DOMAIN            motors.enoque.dev
 #   APP_CERTIFICATE_ARN   certificado ACM curinga *.enoque.dev (us-east-1)
 #   PUBLIC_READ           sim (etapa A da troca para OAC) ou nao (etapa B, bucket privado). Sem padrão.
-#   WHATSAPP              (secret) número do anúncio, só dígitos com DDI e DDD
-#   CIDADE                cidade do anúncio (o preço não aparece na página: "consulte o valor")
-#   GA_ID                 (opcional) GA4 do anúncio; vazio = página sem GA
+#   WHATSAPP              (secret) número para os anúncios, só dígitos com DDI e DDD
+#   CIDADE                cidade padrão dos carros (o preço não aparece no site: "consulte o valor")
+#   GA_ID                 (opcional) GA4 do portal; vazio = páginas sem GA
 name: Deploy
 
 on:
@@ -36,8 +36,12 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Sintaxe dos scripts
-        run: for f in build.sh publish.sh infra/atualizar-stack.sh; do bash -n "$f"; done
+        run: |
+          for f in build.sh publish.sh infra/atualizar-stack.sh; do bash -n "$f"; done
+          python3 -m py_compile tools/gerar.py tools/checar-dist.py
+          for f in assets/*.js; do node --check "$f"; done
 
+      # Também valida os dados de todos os carros (carro.json, fotos referenciadas, marcadores)
       - name: Build com valores fictícios
         env:
           CONFIG: /dev/null
@@ -47,14 +51,8 @@ jobs:
           GA_ID: G-TESTE00000
         run: ./build.sh
 
-      - name: Arquivos referenciados existem
-        run: |
-          falta=0
-          for f in $(grep -oE '(img|video)/[A-Za-z0-9._-]+' dist/index.html | sort -u); do
-            [ -f "dist/$f" ] || { echo "::error::$f referenciado no index.html, mas não existe"; falta=1; }
-          done
-          grep -q '<link rel="canonical" href="https://motors.enoque.dev/">' dist/index.html || { echo "::error::canonical inesperado"; falta=1; }
-          exit $falta
+      - name: Arquivos referenciados e canonicals
+        run: python3 tools/checar-dist.py dist https://motors.enoque.dev
 
       - name: Templates CloudFormation (cfn-lint)
         run: |
@@ -133,15 +131,26 @@ jobs:
           check() { got="$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$2")"; echo "$2 → $got (esperado $1)"; [ "$got" = "$1" ] || falha=1; }
           check 200 "$SITE/"
           check 404 "$SITE/nao-existe-$GITHUB_RUN_ID"
-          check 200 "$SITE/img/audi-a3-1-8t-preto-frente-800.webp"
-          check 200 "$SITE/video/audi-a3-1-8t-video-v2.mp4"
+          check 404 "$SITE/carros/nao-existe-$GITHUB_RUN_ID/"
           check 200 "$SITE/robots.txt"
           check 200 "$SITE/sitemap.xml"
+          check 200 "$SITE/assets/motors.css"
           html="$(curl -s -A "$UA" "$SITE/")"
-          grep -q "<link rel=\"canonical\" href=\"$PUBLIC/\">" <<<"$html" || { echo "::error::canonical não aponta para $PUBLIC/"; falha=1; }
+          grep -q "<link rel=\"canonical\" href=\"$PUBLIC/\">" <<<"$html" || { echo "::error::canonical da home não aponta para $PUBLIC/"; falha=1; }
           ct="$(curl -sI -A "$UA" "$SITE/" | tr -d '\r' | awk -F': ' 'tolower($1)=="content-type"{print $2}')"
           [ "$ct" = "text/html; charset=utf-8" ] || { echo "::error::Content-Type do HTML: $ct"; falha=1; }
           grep -q "Página não encontrada" <<<"$(curl -s -A "$UA" "$SITE/nao-existe-$GITHUB_RUN_ID")" || { echo "::error::404 sem a página de erro"; falha=1; }
+          # Cada carro: cartão na home, página com canonical próprio, 301 sem a barra final, uma foto e o vídeo
+          for d in carros/*/; do
+            slug="$(basename "$d")"
+            grep -q "data-carro=\"$slug\"" <<<"$html" || { echo "::error::home sem o cartão de $slug"; falha=1; }
+            check 200 "$SITE/carros/$slug/"
+            check 301 "$SITE/carros/$slug"
+            grep -q "<link rel=\"canonical\" href=\"$PUBLIC/carros/$slug/\">" <<<"$(curl -s -A "$UA" "$SITE/carros/$slug/")" \
+              || { echo "::error::canonical de $slug não aponta para $PUBLIC/carros/$slug/"; falha=1; }
+            foto="$(cd "$d" && ls img | head -1)"; check 200 "$SITE/carros/$slug/img/$foto"
+            if [ -d "$d/video" ]; then video="$(cd "$d" && ls video | head -1)"; check 200 "$SITE/carros/$slug/video/$video"; fi
+          done
           [ $falha = 0 ] || exit 1
           echo "### ✅ Publicado (PUBLIC_READ=$PUBLIC_READ) em $SITE" >> "$GITHUB_STEP_SUMMARY"
           if [ "$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" "$PUBLIC/")" = 200 ]; then
