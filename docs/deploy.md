@@ -1,0 +1,118 @@
+# Publicar e manter
+
+[← Voltar ao README](../README.md)
+
+Guia técnico: estrutura do código, build local, deploy pelo GitHub Actions, infraestrutura na AWS e rollback.
+
+## Endereços
+
+| Endereço | O que é |
+|---|---|
+| `https://motors.enoque.dev/` | o anúncio |
+| `https://d363bmmeiia1pv.cloudfront.net/` | mesmo anúncio (endereço antigo, mantido para os links já compartilhados; o `canonical` aponta para o domínio novo) |
+
+## Estrutura
+
+```
+index.html, error.html, robots.txt, sitemap.xml, favicon.svg   página (com marcadores __NOME__)
+img/, video/                                                    fotos (800 e 1600 px, WebP e JPG) e vídeo
+build.sh                    gera a dist/ trocando os marcadores
+publish.sh                  envia a dist/ ao S3 e invalida o cache do CloudFront
+infra/site-estatico.yaml    stack do anúncio: bucket, OAC, distribuição e a role do GitHub (OIDC)
+infra/atualizar-stack.sh    atualiza essa stack por change set, recusando substituições
+.github/workflows/deploy.yml
+```
+
+Marcadores trocados pelo `build.sh`: `__SITE_URL__` (`https://$APP_DOMAIN`), `__WHATSAPP__`, `__CIDADE__`,
+`__GA_ID__` (vazio tira o bloco do GA) e `__LASTMOD__` (data do build). O preço não aparece na página.
+
+## Ver localmente
+
+```bash
+cp config.env.example config.env   # preencha (o config.env fica fora do git)
+./build.sh                         # gera a dist/
+python3 -m http.server 8080 --directory dist
+```
+
+Para links absolutos apontando para o servidor local, use `SITE_URL=http://localhost:8080` no `config.env`.
+
+## Deploy
+
+Push na `main` (ou **Actions → Deploy → Run workflow**). O workflow:
+
+1. **Checagens** (também em pull requests, sem AWS): sintaxe dos scripts, build com valores fictícios,
+   arquivos referenciados existem, `cfn-lint` nos templates.
+2. **Deploy** (só na `main`): assume a role da AWS por OIDC (nenhuma chave guardada no GitHub), atualiza a stack
+   `landing-audi-a3-1-8t-a-venda-f96239` (sa-east-1) por change set — **se alguma mudança substituir um recurso,
+   nada é executado** —, gera a `dist/`, publica no S3, invalida o cache e faz um teste de fumaça.
+
+### Configuração (Settings → Secrets and variables → Actions → **Variables**)
+
+Nada é secret: tudo aparece na página ou não dá acesso a nada.
+
+| Variable | Valor |
+|---|---|
+| `AWS_ROLE_ARN` | saída `GitHubDeployRoleArn` da stack do anúncio |
+| `APP_DOMAIN` | `motors.enoque.dev` |
+| `APP_CERTIFICATE_ARN` | certificado ACM curinga `*.enoque.dev` (us-east-1) |
+| `PUBLIC_READ` | `sim` ou `nao` (ver "Bucket privado"); sem padrão |
+| `WHATSAPP` | número com DDI e DDD, só dígitos |
+| `CIDADE` | ex.: `São Paulo, SP` |
+| `GA_ID` | (opcional) GA4 do anúncio, `G-0MQS7WYZVK` |
+
+### Role do GitHub (uma stack só)
+
+A role que o GitHub Actions assume (`GitHubDeployRole`) é um recurso da própria stack do anúncio. Ela pode atualizar
+esta stack, o bucket, a distribuição e a OAC, publicar os arquivos e invalidar o cache — e **nenhuma permissão de
+IAM**: o GitHub não consegue alterar a própria role nem criar outra. Usa o provedor OIDC que já existe na conta.
+
+Por isso, a primeira aplicação (que cria a role) e qualquer mudança futura na role são feitas **localmente**, com
+credenciais de administrador; no CI, um change set que mexa em IAM é recusado antes de executar:
+
+```bash
+LEITURA_PUBLICA=sim APP_DOMAIN=motors.enoque.dev APP_CERTIFICATE_ARN=arn:aws:acm:us-east-1:... \
+  ./infra/atualizar-stack.sh
+aws cloudformation describe-stacks --region sa-east-1 --stack-name landing-audi-a3-1-8t-a-venda-f96239 \
+  --query "Stacks[0].Outputs[?OutputKey=='GitHubDeployRoleArn'].OutputValue" --output text   # → AWS_ROLE_ARN
+```
+
+O trust aceita só a branch `main` deste repositório, comparando o `sub` do token por igualdade exata
+(`repo:enoqueleal/motors.enoque.dev:ref:refs/heads/main` ou a forma com IDs). O passo "Identidade OIDC" do workflow
+mostra o `sub` recebido; se a AWS recusar a role, compare com a `GitHubDeployRole` em `infra/site-estatico.yaml`.
+
+### DNS
+
+No Cloudflare: CNAME `motors` → `d363bmmeiia1pv.cloudfront.net`, **DNS only** (o certificado é o do CloudFront).
+
+### Conferir uma mudança de infraestrutura antes do push
+
+```bash
+LEITURA_PUBLICA=sim APP_DOMAIN=motors.enoque.dev APP_CERTIFICATE_ARN=arn:aws:acm:us-east-1:... \
+  ./infra/atualizar-stack.sh --teste
+```
+
+Cria o change set, mostra as mudanças, confere que nada é substituído e o apaga sem executar.
+
+## Bucket privado (OAC) em duas etapas
+
+O CloudFront lê o bucket pelo Origin Access Control. A troca do bucket público para o privado é feita em duas etapas,
+para nenhuma borda do CloudFront ficar sem acesso enquanto a distribuição propaga:
+
+1. **Etapa A** — `PUBLIC_READ=sim`: o CloudFront já lê pelo OAC; o bucket ainda aceita leitura pública e mantém o site estático do S3.
+2. **Etapa B** — depois de a etapa A passar no teste de fumaça: `PUBLIC_READ=nao` e **Run workflow**. Sai a leitura
+   pública e o site estático; o bloqueio de acesso público fica todo ativo.
+
+Apagar a variable `PUBLIC_READ` faz o workflow falhar sem mexer na stack (o bucket nunca reabre por engano).
+
+## Rollback
+
+- Etapa B → A: `PUBLIC_READ=sim` e **Run workflow**.
+- Infraestrutura: reverter o commit do template e fazer push (o change set volta a configuração anterior).
+- Conteúdo: reverter o commit e fazer push.
+
+O bucket (`DeletionPolicy: Retain`) e a distribuição nunca são apagados pelo deploy.
+
+## Regras do template
+
+Não mude os nomes lógicos (`Bucket`, `PoliticaLeituraPublica`, `AcessoDaOrigem`, `Distribuicao`, `GitHubDeployRole`) nem o `NomeDoBucket`:
+isso recriaria o recurso. O `atualizar-stack.sh` recusa esses change sets de qualquer forma.
