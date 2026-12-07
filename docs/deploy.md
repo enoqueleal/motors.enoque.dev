@@ -46,9 +46,10 @@ Push na `main` (ou **Actions → Deploy → Run workflow**). O workflow:
    `landing-audi-a3-1-8t-a-venda-f96239` (sa-east-1) por change set — **se alguma mudança substituir um recurso,
    nada é executado** —, gera a `dist/`, publica no S3, invalida o cache e faz um teste de fumaça.
 
-### Configuração (Settings → Secrets and variables → Actions → **Variables**)
+### Configuração (Settings → Secrets and variables → Actions)
 
-Nada é secret: tudo aparece na página ou não dá acesso a nada.
+Tudo é **variable**, exceto o `WHATSAPP`, que é **secret**: o repositório é público, e os logs do Actions mostram
+os valores das variables (os secrets aparecem como `***`).
 
 | Variable | Valor |
 |---|---|
@@ -56,7 +57,7 @@ Nada é secret: tudo aparece na página ou não dá acesso a nada.
 | `APP_DOMAIN` | `motors.enoque.dev` |
 | `APP_CERTIFICATE_ARN` | certificado ACM curinga `*.enoque.dev` (us-east-1) |
 | `PUBLIC_READ` | `sim` ou `nao` (ver "Bucket privado"); sem padrão |
-| `WHATSAPP` | número com DDI e DDD, só dígitos |
+| `WHATSAPP` (secret) | número com DDI e DDD, só dígitos |
 | `CIDADE` | ex.: `São Paulo, SP` |
 | `GA_ID` | (opcional) GA4 do anúncio, `G-0MQS7WYZVK` |
 

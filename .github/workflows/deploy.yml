@@ -3,12 +3,14 @@
 #   Push na main (ou execução manual na main) → "Deploy": OIDC (sem chaves da AWS no GitHub), atualização da stack
 #   existente por change set (recusa substituições), publicação no S3, invalidação do cache e teste de fumaça.
 #
-# Configuração (Settings → Secrets and variables → Actions → Variables). Nada aqui é secret.
+# Configuração (Settings → Secrets and variables → Actions). Variables, exceto WHATSAPP, que é secret
+# para não aparecer nos logs (o repositório é público).
 #   AWS_ROLE_ARN          saída GitHubDeployRoleArn da stack do anúncio (role criada na aplicação local, ver README)
 #   APP_DOMAIN            motors.enoque.dev
 #   APP_CERTIFICATE_ARN   certificado ACM curinga *.enoque.dev (us-east-1)
 #   PUBLIC_READ           sim (etapa A da troca para OAC) ou nao (etapa B, bucket privado). Sem padrão.
-#   WHATSAPP, CIDADE      valores do anúncio (o preço não aparece na página: "consulte o valor")
+#   WHATSAPP              (secret) número do anúncio, só dígitos com DDI e DDD
+#   CIDADE                cidade do anúncio (o preço não aparece na página: "consulte o valor")
 #   GA_ID                 (opcional) GA4 do anúncio; vazio = página sem GA
 name: Deploy
 
@@ -76,7 +78,7 @@ jobs:
       APP_DOMAIN: ${{ vars.APP_DOMAIN }}
       APP_CERTIFICATE_ARN: ${{ vars.APP_CERTIFICATE_ARN }}
       PUBLIC_READ: ${{ vars.PUBLIC_READ }}
-      WHATSAPP: ${{ vars.WHATSAPP }}
+      WHATSAPP: ${{ secrets.WHATSAPP }}
       CIDADE: ${{ vars.CIDADE }}
       GA_ID: ${{ vars.GA_ID }}
     steps:
