@@ -251,7 +251,9 @@ Outputs:
     Value: !GetAtt Distribuicao.DomainName
   GitHubDeployRoleArn:
     Description: Variable AWS_ROLE_ARN do GitHub
-    Value: !GetAtt GitHubDeployRole.Arn
+    # Montado a partir do nome (Ref), sem !GetAtt: o GetAtt de uma role chama iam:GetRole ao final de cada
+    # atualizacao, e a role do GitHub (que atualiza a stack no CI) nao tem nenhuma permissao de IAM.
+    Value: !Sub "arn:${AWS::Partition}:iam::${AWS::AccountId}:role/${GitHubDeployRole}"
   SiteUrl:
     Description: Endereco publico do anuncio
     Value: !If [TemDominio, !Sub "https://${DomainName}", !Sub "https://${Distribuicao.DomainName}"]
