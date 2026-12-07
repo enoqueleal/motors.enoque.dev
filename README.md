@@ -2,7 +2,7 @@
 
 Anúncio de venda do meu **Audi A3 1.8T 20v 2003**, com fotos, vídeo, laudo de vistoria e contato direto pelo WhatsApp.
 
-👉 **https://motors.enoque.dev**
+👉 **https://motors.enoque.dev** (o endereço antigo, `d363bmmeiia1pv.cloudfront.net`, continua funcionando para os links já compartilhados)
 
 ## O que tem
 
