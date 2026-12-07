@@ -1,0 +1,98 @@
+{
+  "status": "a_venda",
+  "publicado_em": "2026-11-25",
+  "marca": "Audi",
+  "modelo": "A3",
+  "versao": "1.8T 20v",
+  "ano_fabricacao": 2003,
+  "ano_modelo": 2003,
+  "km": 87750,
+  "cambio": "manual",
+  "combustivel": "Gasolina",
+  "cor": "Preto",
+  "portas": 2,
+  "titulo": "Audi A3 1.8T 20v 2003",
+  "titulo_pagina": "Audi A3 1.8T 20v 2003 à venda – Preto, manual, 87.750 km",
+  "descricao": "Vendo Audi A3 1.8 Turbo 20v 2003, 2 portas, preto, câmbio manual de 5 marchas, 150 cv, injeção FuelTech FT450, rodas aro 18 com pneus novos, bancos de couro e 87.750 km. Fotos, ficha técnica e contato direto pelo WhatsApp.",
+  "resumo": "Preto, 2 portas, 150 cv, FuelTech FT450, aro 18, couro",
+  "capa": {
+    "webp": "img/audi-a3-1-8t-preto-frente-800.webp",
+    "jpg": "img/audi-a3-1-8t-preto-frente-800.jpg",
+    "alt": "Audi A3 1.8T 2003 preto, vista dianteira 3/4"
+  },
+  "og_titulo": "Audi A3 1.8T 20v 2003 à venda",
+  "og_descricao": "Preto, 2 portas, manual, 150 cv, FuelTech FT450, rodas aro 18 com pneus novos, couro, 87.750 km. Veja as fotos e fale direto com o dono.",
+  "og_image": "img/og-audi-a3-1-8t-v2.jpg",
+  "og_image_alt": "Audi A3 1.8T 2003 preto, vista dianteira e lateral",
+  "twitter_descricao": "Preto, 2 portas, manual, 150 cv, FuelTech FT450, aro 18, couro, 87.750 km.",
+  "mensagem_whatsapp": "Olá! Vi o anúncio do Audi A3 1.8T 2003 e gostaria de saber o valor.",
+  "story": {
+    "imagem": "img/audi-a3-1-8t-frente-lateral-1600.jpg",
+    "titulo": "Audi A3 1.8T 20v",
+    "linha": "150 cv · Manual · 87.750 km"
+  },
+  "imagens": [
+    "img/audi-a3-1-8t-preto-frente-1600.jpg",
+    "img/audi-a3-1-8t-lateral-1600.jpg",
+    "img/audi-a3-1-8t-interior-1600.jpg",
+    "img/audi-a3-1-8t-motor-1600.jpg"
+  ],
+  "dados_estruturados": {
+    "description": "Audi A3 1.8 Turbo 20v 2003, 2 portas, preto, câmbio manual de 5 marchas, 150 cv, injeção programável FuelTech FT450 com chicote plug and play, sonda wideband FuelTech Nano, barra anti-torção, rodas Vittoria Wheels San Francisco aro 18 e 4 pneus novos Sailun Atrezzo ZSR 225/40 R18, intake com filtro cone, downpipe em inox, multimídia Pioneer com câmera de ré, ar-condicionado digital, freios ABS com EBD, controle de tração, airbags frontais, bancos de couro, 87.750 km. Motor e turbina originais. Quilometragem original, com histórico, manual do proprietário e chave reserva. Laudo de vistoria aprovado no Detran-SP. Blindagem nível II legalizada, vidros sem delaminação.",
+    "brand": {
+      "@type": "Brand",
+      "name": "Audi"
+    },
+    "manufacturer": {
+      "@type": "Organization",
+      "name": "Audi"
+    },
+    "model": "A3",
+    "vehicleConfiguration": "1.8T 20v",
+    "modelDate": "2003",
+    "vehicleModelDate": "2003",
+    "bodyType": "Hatchback",
+    "numberOfDoors": 2,
+    "seatingCapacity": 5,
+    "color": "Preto",
+    "vehicleInteriorColor": "Preto",
+    "vehicleInteriorType": "Couro",
+    "itemCondition": "https://schema.org/UsedCondition",
+    "mileageFromOdometer": {
+      "@type": "QuantitativeValue",
+      "value": 87750,
+      "unitCode": "KMT"
+    },
+    "vehicleTransmission": "Manual de 5 marchas",
+    "driveWheelConfiguration": "https://schema.org/FrontWheelDriveConfiguration",
+    "fuelType": "Gasolina",
+    "vehicleEngine": {
+      "@type": "EngineSpecification",
+      "name": "1.8 20v Turbo (EA113)",
+      "engineDisplacement": {
+        "@type": "QuantitativeValue",
+        "value": 1781,
+        "unitCode": "CMQ"
+      },
+      "enginePower": {
+        "@type": "QuantitativeValue",
+        "value": 150,
+        "unitText": "cv"
+      },
+      "torque": {
+        "@type": "QuantitativeValue",
+        "value": 21.4,
+        "unitText": "kgfm"
+      },
+      "fuelType": "Gasolina"
+    }
+  },
+  "video": {
+    "arquivo": "video/audi-a3-1-8t-video-v2.mp4",
+    "capa": "img/audi-a3-1-8t-video-capa.jpg",
+    "titulo": "Audi A3 1.8T 20v 2003 à venda – vídeo por dentro e por fora",
+    "descricao": "Volta completa no Audi A3 1.8T 20v 2003 preto, 2 portas, manual: lateral, frente, traseira, rodas aro 18, painel com FuelTech, multimídia Pioneer e bancos de couro.",
+    "duracao_segundos": 63,
+    "publicado_em": "2026-11-25"
+  }
+}
