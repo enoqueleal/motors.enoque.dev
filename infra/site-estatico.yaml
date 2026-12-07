@@ -123,6 +123,10 @@ Resources:
 
   Distribuicao:
     Type: AWS::CloudFront::Distribution
+    Metadata:
+      cfn-lint:
+        config:
+          ignore_checks: [W1030] # CertificateArn so e usado com TemDominio, quando as Rules exigem um ARN real
     Properties:
       DistributionConfig:
         Enabled: true
