@@ -1,0 +1,8 @@
+# Valores reais do anúncio (ver config.env.example) e artefatos locais
+config.env
+dist/
+.DS_Store
+# Fora do git por enquanto (como nos outros repositórios)
+e2e/
+openspec/
+.claude/
