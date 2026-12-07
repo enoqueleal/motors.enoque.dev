@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>motors.enoque.dev – carros à venda</title>
+  <meta name="description" content="Carros à venda por particulares, direto com o dono: fotos reais, vídeo, ficha técnica e contato pelo WhatsApp.">
+  <link rel="canonical" href="__SITE_URL__/">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#0d0d0f">
+{{ga}}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/motors.css">
+
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="motors.enoque.dev">
+  <meta property="og:title" content="motors.enoque.dev – carros à venda">
+  <meta property="og:description" content="Carros à venda por particulares, direto com o dono. Veja as fotos e fale pelo WhatsApp.">
+  <meta property="og:url" content="__SITE_URL__/">
+  <meta property="og:image" content="{{og_image}}">
+  <meta property="og:image:secure_url" content="{{og_image}}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{og_image_alt}}">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="motors.enoque.dev – carros à venda">
+  <meta name="twitter:description" content="Carros à venda por particulares, direto com o dono.">
+  <meta name="twitter:image" content="{{og_image}}">
+
+{{json_ld}}
+</head>
+<body>
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">motors<span>.enoque.dev</span></a>
+    </div>
+  </header>
+
+  <main id="conteudo" class="wrap">
+    <div class="home-hero">
+      <h1>Carros à venda</h1>
+      <p class="lead">Anúncios particulares, direto com o dono: fotos reais, vídeo, ficha técnica e contato pelo WhatsApp.</p>
+    </div>
+
+    <form class="filtros" role="search" aria-label="Filtrar carros" hidden>
+      <div class="campo campo-busca">
+        <label for="f-q">Buscar</label>
+        <input type="search" id="f-q" name="q" placeholder="Marca, modelo ou versão" autocomplete="off">
+      </div>
+      <div class="campo">
+        <label for="f-marca">Marca</label>
+        <select id="f-marca" name="marca"><option value="">Todas</option>{{opcoes_marca}}</select>
+      </div>
+      <div class="campo">
+        <label for="f-modelo">Modelo</label>
+        <select id="f-modelo" name="modelo"><option value="">Todos</option>{{opcoes_modelo}}</select>
+      </div>
+      <div class="campo">
+        <label for="f-ano_de">Ano de</label>
+        <select id="f-ano_de" name="ano_de"><option value="">Qualquer</option>{{opcoes_ano}}</select>
+      </div>
+      <div class="campo">
+        <label for="f-ano_ate">Ano até</label>
+        <select id="f-ano_ate" name="ano_ate"><option value="">Qualquer</option>{{opcoes_ano}}</select>
+      </div>
+      <div class="campo">
+        <label for="f-km_max">Km até</label>
+        <select id="f-km_max" name="km_max"><option value="">Qualquer</option>{{opcoes_km}}</select>
+      </div>
+      <div class="campo">
+        <label for="f-cambio">Câmbio</label>
+        <select id="f-cambio" name="cambio"><option value="">Todos</option><option value="manual">Manual</option><option value="automatico">Automático</option></select>
+      </div>
+    </form>
+
+    <div class="resultado" hidden>
+      <p aria-live="polite" data-contador>{{contagem}}</p>
+      <button class="btn btn-ghost btn-limpar" type="button" data-limpar hidden>Limpar filtros</button>
+    </div>
+
+    <ul class="cartoes">
+{{cartoes}}
+    </ul>
+
+    <div class="vazio" hidden>
+      <p>Nenhum carro encontrado com esses filtros.</p>
+      <button class="btn btn-ghost" type="button" data-limpar>Limpar filtros</button>
+    </div>
+  </main>
+
+{{rodape}}
+  <script src="/assets/catalogo.js" defer></script>
+</body>
+</html>

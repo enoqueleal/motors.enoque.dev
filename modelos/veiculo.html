@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{titulo_pagina}}</title>
+  <meta name="description" content="{{descricao}}">
+  <link rel="canonical" href="{{url}}">
+  <meta name="robots" content="index, follow, max-image-preview:large">
+  <meta name="theme-color" content="#0d0d0f">
+{{ga}}
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="{{og_image}}">
+  <link rel="stylesheet" href="/assets/motors.css">
+
+  <!-- Open Graph (WhatsApp, Facebook, LinkedIn) -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <meta property="og:site_name" content="motors.enoque.dev">
+  <meta property="og:title" content="{{og_titulo}}">
+  <meta property="og:description" content="{{og_descricao}}">
+  <meta property="og:url" content="{{url}}">
+  <meta property="og:image" content="{{og_image}}">
+  <meta property="og:image:secure_url" content="{{og_image}}">
+  <meta property="og:image:type" content="image/jpeg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="{{og_image_alt}}">
+
+  <!-- Twitter / X -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="{{og_titulo}}">
+  <meta name="twitter:description" content="{{twitter_descricao}}">
+  <meta name="twitter:image" content="{{og_image}}">
+
+{{json_ld}}
+</head>
+<body class="{{classe}}" data-carro="{{slug}}" data-titulo="{{titulo}}" data-cidade="{{cidade}}" data-story-imagem="{{story_imagem}}" data-story-titulo="{{story_titulo}}" data-story-linha="{{story_linha}}">
+  <a class="skip" href="#conteudo">Pular para o conteúdo</a>
+
+  <header class="top">
+    <div class="wrap">
+      <a class="brand" href="/">motors<span>.enoque.dev</span></a>
+      <a class="voltar" href="/">← Todos os carros</a>
+    </div>
+  </header>
+{{faixa_vendido}}
+  <main id="conteudo">
+{{conteudo}}
+  </main>
+
+{{rodape}}
+{{botao_flutuante}}
+  <script src="/assets/veiculo.js" defer></script>
+</body>
+</html>
